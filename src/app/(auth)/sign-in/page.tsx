@@ -3,7 +3,7 @@ import React from 'react';
 const SignIn = () => {
     return (
         <div> 
-            Sign-in
+            <div className=' border-4 border-blue-500' > test </div>
         </div>
     );
 };
