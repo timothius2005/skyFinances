@@ -1,10 +1,12 @@
+import AuthForm from '@/components/AuthForm';
 import React from 'react';
 
 const SignIn = () => {
     return (
-        <div> 
-            <div className=' border-4 border-blue-500' > test </div>
-        </div>
+        <section className="flex-center size-full max-sm:px-6">
+        
+         <AuthForm type="sign-in" />
+        </section>
     );
 };
 

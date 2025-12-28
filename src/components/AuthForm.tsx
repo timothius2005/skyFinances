@@ -1,0 +1,191 @@
+'use client'
+
+import React, { useState } from 'react'
+import Image from 'next/image'
+import Link from 'next/link'
+import * as z from "zod"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useForm } from "react-hook-form"
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
+import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
+import CustomInput from './CustomInput'
+import { authFormSchema } from '../../lib/utils'
+import { Loader2 } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { getLoggedInUser, signUp, signIn } from '@/lib/actions/user.actions'
+
+const AuthForm = ({type}: {type: string}) => { 
+    const router = useRouter();
+    const [user, setUser] = useState(null);
+    const [isLoading, setIsLoading] = useState(false);
+
+
+    const formSchema = authFormSchema(type);
+
+    const form = useForm<z.infer<typeof formSchema>>({
+        resolver: zodResolver(formSchema),
+        defaultValues: {
+          email: "",
+          password: ''
+        },
+      })
+     
+    const onSubmit = async (data: z.infer<typeof formSchema>) => {
+        setIsLoading(true);
+
+        try{
+            //Sign up with Appwrite & create a plaid token
+            if(type === 'sign-up'){
+
+                const newUser = await signUp(data)
+
+                setUser(newUser);
+                router.push('/');
+            }
+            if(type === 'sign-in'){
+                const response = await signIn({email: data.email, password: data.password});
+                if(response) {
+                    setUser(response);
+                    router.push('/');
+                }
+            }
+        }catch(error){
+            console.error('Form submission error:', error);
+            } finally{
+        setIsLoading(false);
+        }
+    }
+
+    const onError = (errors: any) => {
+        console.error('Form validation errors:', errors);
+        console.error('Form state:', form.formState);
+        console.error('Form values:', form.getValues());
+    }
+
+    // Debug: Log form errors whenever they change
+    React.useEffect(() => {
+        if (Object.keys(form.formState.errors).length > 0) {
+            console.error('Form errors detected:', form.formState.errors);
+        }
+    }, [form.formState.errors]);   
+
+  return (
+    <section className="auth-form">
+        <header className="flex flex-col gap-5 md:gap-8">
+            <Link href="/" className="flex-center size-10">
+            <Image 
+                src="/icons/logo.svg"
+                width={34}
+                height={34}
+                alt="Horizon logo"
+                />
+                <h1 className="text-26 font-ibm-plex-serif font-bold text-black-1">Horizon</h1>
+            </Link>
+
+            <div className="flex flex-col gap-1 md:gap-3">
+                <h1 className="text-24 lg:text-36 font-semibold text-gray-900">
+                    {user? 'Link Account': type==='sign-in' ? 'Sign In' : 'Sign Up'}
+                    <p className="text-16 font-normal text-gray-600">
+                        {user ? 'Link your bank account to get started' : 'Please enter your details'}
+                    </p>
+                </h1>
+            </div>
+        </header>
+        {user? (
+            <div className="flex flex-col gap-4">
+                plaid link
+            </div>):(
+                <>
+                    <Form {...form}>
+                        <form onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-8">
+                            {type === 'sign-up' && (
+                                <>
+                                    <div className="flex flex-col gap-4">
+                                        <CustomInput
+                                            control={form.control}
+                                            name="firstName"
+                                            label="First Name"
+                                            placeholder="Enter your first name"
+                                        />
+                                        <CustomInput
+                                            control={form.control}
+                                            name="lastName"
+                                            label="Last Name"
+                                            placeholder="Enter your last name"
+                                        />  
+                                    </div>
+                                    <CustomInput 
+                                        control={form.control}
+                                        name="address1"
+                                        label="Address 1"
+                                        placeholder="Enter your address 1"
+                                    />
+                                    <CustomInput
+                                        control={form.control}
+                                        name="city" 
+                                        label="City"
+                                        placeholder="Enter your city"
+                                    />
+                                    <CustomInput
+                                        control={form.control}
+                                        name="state"
+                                        label="State"
+                                        placeholder="Enter your state"
+                                    />
+                                    <CustomInput
+                                        control={form.control}
+                                        name="postalCode"
+                                        label="Postal Code"
+                                        placeholder="Enter your postal code"
+                                    />
+                                    <CustomInput
+                                        control={form.control}
+                                        name="dateOfBirth"
+                                        label="Date of Birth"
+                                        placeholder="Enter your date of birth"
+                                    />                                  
+                                </>
+                            )}
+                            <CustomInput
+                                control={form.control}
+                                name="email"
+                                label="Email"
+                                placeholder="Enter your email address"
+                            />
+                            <CustomInput
+                                control={form.control}
+                                name="password"
+                                label="Password"
+                                placeholder="Enter your password"
+                            />
+                            <div className="flex flex-col gap-4">
+                            <Button type="submit" className="form-btn" disabled={isLoading}>
+                                {isLoading ? (
+                                    <>
+                                        <Loader2 className="w-20 h-20 animate-spin" /> &nbsp;
+                                        <span>Loading...</span>
+                                    </>
+                                    ): 
+                                    type=== 'sign-in' ? 'Sign In' : 'Sign Up'}
+                            </Button>
+                            </div>
+                        </form>
+                    </Form>
+                    <footer className="flex flex-col gap-1">
+                        <p className="text-14 font-normal text-gray-600">{type=== 'sign-in' 
+                                ? 'Don\'t have an account?' 
+                                : 'Already have an account?'
+                            } 
+                            <Link href={type=== 'sign-in' ? '/sign-up' : '/sign-in'} className="text-primary underline"> 
+                                {type=== 'sign-in' ? 'Sign Up' : 'Sign In'}
+                            </Link>
+                        </p>
+                    </footer>
+                </>
+        )}
+    </section>
+  )
+}
+
+export default AuthForm

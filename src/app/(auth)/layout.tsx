@@ -1,4 +1,5 @@
 import '@/app/globals.css';
+import Image from 'next/image';
 
 export default function RootLayout({
   children,
@@ -6,10 +7,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html>
-      <body>
-        {children}
-      </body>
-    </html>
+    <main className= "flex min-h-screen w-full justify-between font-inter">
+      {children}
+      <div className="auth-asset">
+        <div>
+          <Image src="/icons/auth-image.svg" width={750} height={750} alt="homescree" />
+        </div>
+      </div>
+    </main>
   );
 }

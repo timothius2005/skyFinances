@@ -1,10 +1,16 @@
 import HeaderBox from '@/components/HeaderBox';
 import Rightsidebar from '@/components/Rightsidebar';
 import TotalBalanceBox from '@/components/TotalBalanceBox';
+import { getLoggedInUser } from '@/lib/actions/user.actions';
+import { redirect } from 'next/navigation';
 import React from 'react';
 
-const Home = () => {
-    const loggedIn = { firstName: 'Tim' , lastName: 'Woodson' , email: 'tim@example.com'}; // Example user data
+const Home = async () => {
+    const loggedIn = await getLoggedInUser(); // Example user data
+
+    if (!loggedIn) {
+        redirect('/sign-in');
+    }
     
     return (
         <section className="home">
@@ -13,7 +19,7 @@ const Home = () => {
                     <HeaderBox 
                         type="greeting" 
                         title="Good Morning, " 
-                        user={loggedIn?.firstName || 'Guest'}
+                        user={loggedIn?.name || 'Guest'}
                         subtext="Here's what's happening with your accounts today."
                     />
                     <TotalBalanceBox 
