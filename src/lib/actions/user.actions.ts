@@ -1,9 +1,19 @@
 'use server'
 
 import { ID } from "node-appwrite";
-import { parseStringify } from "../../../lib/utils";
+import { encryptId, extractCustomerIdFromUrl, parseStringify } from "../../../lib/utils";
 import { createAdminClient, createSessionClient } from "../appwrite";
 import { cookies } from "next/headers";
+import { CountryCode, ProcessorTokenCreateRequest, ProcessorTokenCreateRequestProcessorEnum, Products } from "plaid";
+import { plaidClient } from "@/lib/plaid";
+import { revalidatePath } from "next/cache";
+import { addFundingSource, createDwollaCustomer } from "./dwolla.actions";
+
+const {
+  APPWRITE_DATABASE_ID: DATABASE_ID,
+  APPWRITE_USER_COLLECTION_ID: USER_COLLECTION_ID,
+  APPWRITE_BANK_COLLECTION_ID: BANK_COLLECTION_ID,
+} = process.env;
 
 export const signIn = async ({ email, password }: signInProps) => {
     try {
@@ -26,42 +36,60 @@ export const signIn = async ({ email, password }: signInProps) => {
     }
   }
 
-export const signUp = async (userData: SignUpParams) => {
+export const signUp = async ({password, ...userData}: SignUpParams) => {
     try {
         // Check environment variables
-        const dbId = process.env.APPWRITE_DATABASE_ID;
-        const collectionId = process.env.APPWRITE_USER_COLLECTION_ID;
+        const dbId = process.env.APPWRITE_DATABASE_ID!;
+        const collectionId = process.env.APPWRITE_USER_COLLECTION_ID!;
 
-        if (!dbId || !collectionId) {
-            throw new Error('Missing required environment variables: APPWRITE_DATABASE_ID or APPWRITE_USER_COLLECTION_ID');
-        }
+		let newUserAccount;
 
-        const { account, database } = await createAdminClient();
+        
+        const { account, tablesDB } = await createAdminClient();
 
-        const newUserAccount = await account.create({
+        newUserAccount = await account.create({
             userId: ID.unique(),
             email: userData.email,
-            password: userData.password,
+            password: password,
             name: `${userData.firstName} ${userData.lastName}`
         });
+		
+		if (!newUserAccount) throw Error('Failed to create user account');
 
+		const dwollaCustomerUrl = await createDwollaCustomer({
+			...userData,
+			type: 'personal',
+		})
+
+		if (!dwollaCustomerUrl) throw Error('Failed to create dwolla customer');
+
+		const dwollaCustomerId = extractCustomerIdFromUrl(dwollaCustomerUrl);
+		
+        // Exclude sensitive data (ssn, password) from database storage
+        // SSN is only sent to Dwolla and not stored for security reasons
+        const { ssn, ...safeUserData } = userData;
+        
+        // Note: Make sure these attributes exist in your Appwrite collection schema:
+        // - userId (string)
+        // - dwollaCustomerUrl (string)
+        // - dwollaCustomerId (string)
         const documentData = {
-            ...userData,
+            ...safeUserData,
             userId: newUserAccount.$id,
-            dwollaCustomerUrl: '',
-            dwollaCustomerId: '',
+            dwollaCustomerUrl: dwollaCustomerUrl,
+            dwollaCustomerId: dwollaCustomerId,
         };
 
-        const newUser = await database.createDocument({
+        const newUser = await tablesDB.createRow({
             databaseId: dbId,
-            collectionId: collectionId,
-            documentId: ID.unique(),
+            tableId: collectionId,
+            rowId: ID.unique(),
             data: documentData
         });
 
         const session = await account.createEmailPasswordSession({
             email: userData.email,
-            password: userData.password
+            password: password
         });
 
         (await cookies()).set("appwrite-session", session.secret, {
@@ -136,4 +164,90 @@ export const logoutAccount = async () => {
     }
     return { success: false };
   }
+}
+export const createLinkToken = async (user: User) => {
+  const tokenParams = {
+    user: {
+      client_user_id: user.userId
+    },
+    client_name: user.firstName + ' ' + user.lastName,
+    products: ['auth'] as Products[],
+    language: 'en',
+    country_codes: ['US'] as CountryCode[],
+  }
+  try {
+    const response = await plaidClient.linkTokenCreate(tokenParams);
+    return parseStringify({link_token: response.data.link_token});
+  } catch (error) {
+    console.error('Error creating link token:', error);
+    throw error;
+  }
+}
+export const createBankAccount = async ({accessToken, userId, accountId, bankId, fundingSourceUrl, sharableId}: createBankAccountProps) => {
+  try {
+    const {tablesDB} = await createAdminClient();
+
+    const bankAccount = await tablesDB.createRow({
+      databaseId: DATABASE_ID as string,
+      tableId: BANK_COLLECTION_ID as string,
+      rowId: ID.unique(),
+      data: {
+        accessToken: accessToken,
+        userId: userId,
+        accountId: accountId,
+        bankId: bankId,
+        fundingSourceUrl: fundingSourceUrl,
+        sharableId: sharableId,
+      }
+    });
+    return parseStringify(bankAccount);
+  } catch (error) {
+    console.error('Error creating bank account:', error);
+    throw error;
+  }
+}
+export const exchangePublicToken = async  ({publicToken, user}: exchangePublicTokenProps) => {
+  try {
+    const response = await plaidClient.itemPublicTokenExchange({public_token: publicToken});
+    const accesssToken = response.data.access_token;
+    const itemId = response.data.item_id;
+
+    const accountsResponse = await plaidClient.accountsGet({access_token: accesssToken});
+    const accountData = accountsResponse.data.accounts[0];
+
+    const request: ProcessorTokenCreateRequest = {
+      access_token: accesssToken,
+      account_id: accountData.account_id,
+      processor: 'dwolla' as ProcessorTokenCreateRequestProcessorEnum,
+    };
+    const processorTokenResponse = await plaidClient.processorTokenCreate(request);
+    const processorToken = processorTokenResponse.data.processor_token;
+
+    const fundingSourceURL = await addFundingSource({
+        dwollaCustomerId: user.dwollaCustomerId,
+        processorToken: processorToken,
+        bankName: accountData.name,
+    });
+
+    if (!fundingSourceURL) throw Error('Failed to create funding source');
+
+    await createBankAccount({
+        accessToken: accesssToken,
+        userId: user.$id,
+        accountId: accountData.id,
+        bankId: accountData.institution_id,
+        fundingSourceUrl: fundingSourceURL,
+        sharableId: encryptId(accountData.account_id),
+    });
+    
+    revalidatePath('/');
+
+
+    
+    return parseStringify({publicTokenExchange: "complete"});
+  } catch (error) {
+    console.error('Error exchanging public token:', error);
+    throw error;
+  }
+
 }

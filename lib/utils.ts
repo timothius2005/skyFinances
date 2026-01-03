@@ -210,13 +210,16 @@ export const authFormSchema = (type: string) => z.object({
     : z.string().max(50, "City must be less than 50 characters"),
   state: type === 'sign-in' 
     ? z.string().optional() 
-    : z.string().min(2, "State must be 2 characters").max(2, "State must be 2 characters"),
+    : z.string().min(2, "State must be 2 characters").max(2, "State must be 2 characters").regex(/^[A-Z]{2}$/, "State must be a 2-letter uppercase abbreviation (e.g., CA, NY, TX)").transform((val) => val.toUpperCase()),
   postalCode: type === 'sign-in' 
     ? z.string().optional() 
     : z.string().min(3, "Postal code must be at least 3 characters").max(11, "Postal code must be less than 11 characters"),
   dateOfBirth: type === 'sign-in' 
     ? z.string().optional() 
-    : z.string().min(3, "Date of birth must be at least 3 characters").regex(/^\d{4}\/\d{2}\/\d{2}$/, "Date of birth must be in the format YYYY/MM/DD/"),
+    : z.string().min(3, "Date of birth must be at least 3 characters").regex(/^\d{4}-\d{2}-\d{2}$/, "Date of birth must be in the format YYYY-MM-DD"),
+  ssn: type === 'sign-in'
+    ? z.string().optional()
+    : z.string().regex(/^\d{4}$|^\d{9}$/, "SSN must be either 4 digits (last 4) or 9 digits (full SSN)"),
       // both
   email: z.email(),
   password: z.string().min(8, "Password must be at least 8 characters"),

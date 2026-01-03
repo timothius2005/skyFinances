@@ -11,7 +11,7 @@ export default function RootLayout({
       {children}
       <div className="auth-asset">
         <div>
-          <Image src="/icons/auth-image.svg" width={750} height={750} alt="homescree" />
+          <Image src="/icons/auth-image.svg" width={750} height={750} alt="homescreen" />
         </div>
       </div>
     </main>

@@ -14,12 +14,12 @@ import { authFormSchema } from '../../lib/utils'
 import { Loader2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { getLoggedInUser, signUp, signIn } from '@/lib/actions/user.actions'
+import PlaidLink from './PlaidLink'
 
 const AuthForm = ({type}: {type: string}) => { 
     const router = useRouter();
     const [user, setUser] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
-
 
     const formSchema = authFormSchema(type);
 
@@ -37,11 +37,22 @@ const AuthForm = ({type}: {type: string}) => {
         try{
             //Sign up with Appwrite & create a plaid token
             if(type === 'sign-up'){
-
-                const newUser = await signUp(data)
+                const userData = {
+                    firstName: data.firstName,
+                    lastName: data.lastName,
+                    address1: data.address1,
+                    city: data.city,
+                    state: data.state,
+                    postalCode: data.postalCode,
+                    dateOfBirth: data.dateOfBirth, 
+                    ssn: data.ssn,
+                    email: data.email,
+                    password: data.password,
+                }
+                const newUser = await signUp(userData as SignUpParams)
 
                 setUser(newUser);
-                router.push('/');
+
             }
             if(type === 'sign-in'){
                 const response = await signIn({email: data.email, password: data.password});
@@ -70,32 +81,33 @@ const AuthForm = ({type}: {type: string}) => {
         }
     }, [form.formState.errors]);   
 
-  return (
-    <section className="auth-form">
-        <header className="flex flex-col gap-5 md:gap-8">
-            <Link href="/" className="flex-center size-10">
-            <Image 
-                src="/icons/logo.svg"
-                width={34}
-                height={34}
-                alt="Horizon logo"
-                />
-                <h1 className="text-26 font-ibm-plex-serif font-bold text-black-1">Horizon</h1>
-            </Link>
+    return (
+        <section className="auth-form">
+            <header className="flex flex-col gap-5 md:gap-8">
+                <Link href="/" className="flex-center size-10">
+                <Image 
+                    src="/icons/logo.svg"
+                    width={34}
+                    height={34}
+                    alt="Horizon logo"
+                    />
+                    <h1 className="text-26 font-ibm-plex-serif font-bold text-black-1">Horizon</h1>
+                </Link>
 
-            <div className="flex flex-col gap-1 md:gap-3">
-                <h1 className="text-24 lg:text-36 font-semibold text-gray-900">
-                    {user? 'Link Account': type==='sign-in' ? 'Sign In' : 'Sign Up'}
-                    <p className="text-16 font-normal text-gray-600">
-                        {user ? 'Link your bank account to get started' : 'Please enter your details'}
-                    </p>
-                </h1>
-            </div>
-        </header>
-        {user? (
-            <div className="flex flex-col gap-4">
-                plaid link
-            </div>):(
+                <div className="flex flex-col gap-1 md:gap-3">
+                    <h1 className="text-24 lg:text-36 font-semibold text-gray-900">
+                        {user? 'Link Account': type==='sign-in' ? 'Sign In' : 'Sign Up'}
+                        <p className="text-16 font-normal text-gray-600">
+                            {user ? 'Link your bank account to get started' : 'Please enter your details'}
+                        </p>
+                    </h1>
+                </div>
+            </header>
+            {user? (
+                <div className="flex flex-col gap-4">
+                    <PlaidLink user={user} variant="primary"/>
+                </div>
+            ):( 
                 <>
                     <Form {...form}>
                         <form onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-8">
@@ -143,7 +155,13 @@ const AuthForm = ({type}: {type: string}) => {
                                         control={form.control}
                                         name="dateOfBirth"
                                         label="Date of Birth"
-                                        placeholder="Enter your date of birth"
+                                        placeholder="YYYY-MM-DD"
+                                    />
+                                    <CustomInput
+                                        control={form.control}
+                                        name="ssn"
+                                        label="SSN"
+                                        placeholder="Enter last 4 digits of your SSN"
                                     />                                  
                                 </>
                             )}
@@ -183,9 +201,9 @@ const AuthForm = ({type}: {type: string}) => {
                         </p>
                     </footer>
                 </>
-        )}
-    </section>
-  )
+            )}
+        </section>
+    )
 }
 
 export default AuthForm

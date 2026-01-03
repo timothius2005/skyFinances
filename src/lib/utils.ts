@@ -168,7 +168,11 @@ export function countTransactionCategories(
   return aggregatedCategories;
 }
 
-export function extractCustomerIdFromUrl(url: string) {
+export function extractCustomerIdFromUrl(url: string | null | undefined) {
+  if (!url || typeof url !== 'string') {
+    throw new Error('Invalid URL provided to extractCustomerIdFromUrl');
+  }
+  
   // Split the URL string by '/'
   const parts = url.split("/");
 
